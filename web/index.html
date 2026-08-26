@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>qBit Smart Queue</title>
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --panel: #ffffff;
+    --border: #e1e4e9;
+    --text: #1b1f24;
+    --muted: #63707e;
+    --accent: #2f6fed;
+    --ok: #1a8f5e;
+    --warn: #b5860b;
+    --err: #c53030;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171c;
+      --panel: #1c2028;
+      --border: #2b3038;
+      --text: #e6e9ef;
+      --muted: #8892a0;
+      --accent: #6fa0ff;
+      --ok: #3ecf8e;
+      --warn: #e0b13c;
+      --err: #f16565;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+  }
+  header {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin-bottom: 20px;
+  }
+  h1 { font-size: 1.3rem; margin: 0; }
+  .version { color: var(--muted); font-size: 0.85rem; }
+  .badge {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.85rem;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .dot.connected { background: var(--ok); }
+  .dot.error { background: var(--err); }
+  .dot.unknown { background: var(--warn); }
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+  }
+  .card .label {
+    color: var(--muted);
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    margin-bottom: 6px;
+  }
+  .card .value {
+    font-size: 1.05rem;
+    word-break: break-word;
+  }
+  .value.stale { color: var(--err); }
+  section.log {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  section.log h2 {
+    font-size: 0.85rem;
+    margin: 0;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    color: var(--muted);
+    font-weight: 600;
+    display: flex;
+    justify-content: space-between;
+  }
+  pre#log {
+    margin: 0;
+    padding: 12px 16px;
+    max-height: 50vh;
+    overflow-y: auto;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 0.8rem;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  footer {
+    margin-top: 14px;
+    color: var(--muted);
+    font-size: 0.75rem;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>qBit Smart Queue</h1>
+  <span class="version" id="version"></span>
+  <span class="badge"><span class="dot" id="connDot"></span><span id="connText">unknown</span></span>
+</header>
+
+<div class="cards">
+  <div class="card"><div class="label">Current torrent</div><div class="value" id="torrentName">&mdash;</div></div>
+  <div class="card"><div class="label">State</div><div class="value" id="torrentState">&mdash;</div></div>
+  <div class="card"><div class="label">Speed</div><div class="value" id="speed">&mdash;</div></div>
+  <div class="card"><div class="label">Note</div><div class="value" id="note">&mdash;</div></div>
+  <div class="card"><div class="label">Last heartbeat</div><div class="value" id="heartbeat">&mdash;</div></div>
+</div>
+
+<section class="log">
+  <h2><span>Log</span><span id="logFile"></span></h2>
+  <pre id="log">Loading…</pre>
+</section>
+
+<footer>Polls status.json every 5s and the newest log file every 15s.</footer>
+
+<script>
+const STATUS_POLL_MS = 5000;
+const LOG_POLL_MS = 15000;
+const STALE_AFTER_MS = 60000;
+
+let lastHeartbeatMs = null;
+
+function fmtAgo(ms) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return s + "s ago";
+  const m = Math.floor(s / 60);
+  return m + "m " + (s % 60) + "s ago";
+}
+
+async function pollStatus() {
+  const dot = document.getElementById("connDot");
+  const connText = document.getElementById("connText");
+  try {
+    const res = await fetch("status.json", { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const s = await res.json();
+
+    document.getElementById("version").textContent = "v" + s.Version;
+    document.getElementById("torrentName").textContent = s.CurrentTorrent || "(none)";
+    document.getElementById("torrentState").textContent = s.State || "(none)";
+    document.getElementById("speed").textContent =
+      s.SpeedKiB != null ? s.SpeedKiB.toFixed(1) + " KiB/s" : "—";
+    document.getElementById("note").textContent = s.Note || "—";
+
+    const conn = (s.Connection || "unknown").toLowerCase();
+    dot.className = "dot " + (conn === "connected" ? "connected" : conn === "error" ? "error" : "unknown");
+    connText.textContent = conn;
+
+    lastHeartbeatMs = Date.parse(s.LastHeartbeat);
+    updateHeartbeat();
+  } catch (err) {
+    dot.className = "dot error";
+    connText.textContent = "unreachable";
+  }
+}
+
+function updateHeartbeat() {
+  const el = document.getElementById("heartbeat");
+  if (lastHeartbeatMs === null || Number.isNaN(lastHeartbeatMs)) {
+    el.textContent = "—";
+    return;
+  }
+  const age = Date.now() - lastHeartbeatMs;
+  el.textContent = fmtAgo(age);
+  el.classList.toggle("stale", age > STALE_AFTER_MS);
+}
+
+async function pollLog() {
+  const pre = document.getElementById("log");
+  const label = document.getElementById("logFile");
+  try {
+    const listRes = await fetch("logs/", { cache: "no-store" });
+    if (!listRes.ok) throw new Error("HTTP " + listRes.status);
+    const entries = await listRes.json();
+
+    const logs = entries
+      .filter(e => e.type === "file" && /^smart-queue-.*\.log$/.test(e.name))
+      .sort((a, b) => b.name.localeCompare(a.name));
+
+    if (logs.length === 0) {
+      pre.textContent = "(no log files yet)";
+      label.textContent = "";
+      return;
+    }
+
+    const latest = logs[0].name;
+    label.textContent = latest;
+
+    const atBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 20;
+
+    const logRes = await fetch("logs/" + encodeURIComponent(latest), { cache: "no-store" });
+    const text = await logRes.text();
+    const lines = text.split("\n").filter(l => l.length > 0);
+    pre.textContent = lines.slice(-200).join("\n");
+
+    if (atBottom) pre.scrollTop = pre.scrollHeight;
+  } catch (err) {
+    pre.textContent = "(could not load log: " + err.message + ")";
+  }
+}
+
+pollStatus();
+pollLog();
+setInterval(pollStatus, STATUS_POLL_MS);
+setInterval(pollLog, LOG_POLL_MS);
+setInterval(updateHeartbeat, 1000);
+</script>
+
+</body>
+</html>

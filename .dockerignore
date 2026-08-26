@@ -1,0 +1,6 @@
+.git
+logs/
+status.json
+retry-state.json
+.env
+config.json

@@ -1,0 +1,27 @@
+services:
+  qbit-smart-queue:
+    build: .
+    container_name: qbit-smart-queue
+    restart: unless-stopped
+    environment:
+      # Required unless QbitUrl points at a client qBittorrent treats as localhost
+      # (which containers generally are not, even on the same host).
+      # Set this in a local .env file or `export QBIT_API_KEY=...` before `docker compose up` — never bake it into the image.
+      - QBIT_API_KEY=${QBIT_API_KEY:-}
+    ports:
+      # Dashboard, served by web-server.ps1 inside the same container.
+      - "8090:8090"
+    volumes:
+      # Mounts the whole repo (script, config.json, logs/, status.json, retry-state.json)
+      # so the script's own paths work unchanged and state survives container restarts.
+      - .:/app
+
+    # --- Reaching qBittorrent ---
+    # Same compose file / Docker network: set QbitUrl in config.json to
+    #   http://<qbittorrent-service-name>:8080
+    # qBittorrent running directly on the Docker host (not containerized): 127.0.0.1
+    # inside this container is the container itself, not the host. Point QbitUrl at
+    # host.docker.internal instead, and uncomment below (Linux needs the extra_hosts
+    # entry; Docker Desktop on Windows/Mac provides it automatically):
+    # extra_hosts:
+    #   - "host.docker.internal:host-gateway"

@@ -27,6 +27,8 @@ qBittorrent's built-in **Do not count slow torrents in these limits** can cause 
 - Ignores Force Start torrents
 - Optional qBittorrent 5.2+ API-key authentication
 - No passwords/API keys stored in the repo
+- Optional web dashboard showing live status and logs (port 8090)
+- Optional Docker deployment
 
 # Installation — easiest method
 
@@ -106,6 +108,37 @@ Do **not** use plain:
 ```
 
 on machines with an `AllSigned` execution policy, because Windows will reject the unsigned script.
+
+# Docker
+
+qBit Smart Queue can also run as a container instead of a Windows Startup process. This is useful on a NAS, server, or any host where you'd rather manage it with `docker compose`.
+
+```powershell
+docker compose up -d --build
+```
+
+This builds the image from the included `Dockerfile`, mounts the repo into the container so `config.json`, logs, `status.json` and retry state persist across restarts, and starts:
+
+- `qbit-smart-queue.ps1` (the queue manager)
+- `web-server.ps1` (the dashboard, listening on port `8090`)
+
+Before starting the container:
+
+- Copy `config.example.json` to `config.json` and set `QbitUrl`.
+- If qBittorrent runs on the Docker host itself (not in the same compose network), point `QbitUrl` at `http://host.docker.internal:8080` rather than `127.0.0.1` — `127.0.0.1` inside the container refers to the container, not the host. On Linux, uncomment the `extra_hosts` block in `docker-compose.yml`; Docker Desktop on Windows/Mac provides `host.docker.internal` automatically.
+- If you use API-key authentication, put it in a local `.env` file (never committed — see `.gitignore`):
+
+  ```text
+  QBIT_API_KEY=qbt_your_key_here
+  ```
+
+Once running, the dashboard is available at:
+
+```text
+http://localhost:8090
+```
+
+It shows the current torrent, state, speed, connection status, and tails the newest log file.
 
 # Defaults
 
@@ -246,14 +279,21 @@ status.ps1
 status.cmd
 uninstall.ps1
 uninstall.cmd
+web-server.ps1
+web/index.html
+entrypoint.ps1
+Dockerfile
+docker-compose.yml
 config.example.json
 README.md
+INSTALL.md
 CHANGELOG.md
 LICENSE
 .gitignore
+.dockerignore
 ```
 
-`config.json`, logs, status and retry state are intentionally ignored by Git.
+`config.json`, logs, status, retry state and `.env` are intentionally ignored by Git.
 
 # License
 

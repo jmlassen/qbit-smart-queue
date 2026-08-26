@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Added optional web dashboard (`web-server.ps1` + `web/index.html`) showing live status, connection state, and tailing the newest log, served on port 8090
+- Added Docker support: `Dockerfile`, `docker-compose.yml`, `entrypoint.ps1` run the queue manager and dashboard together in a container
+- Added `.dockerignore`
+
 ## 0.3.1
 
 - Added support for qBittorrent `metaDL` / **Downloading metadata**
